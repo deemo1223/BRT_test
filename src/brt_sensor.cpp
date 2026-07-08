@@ -5,15 +5,19 @@
 
 #include "can_interface.hpp"
 
-BRTSensor::BRTSensor(uint8_t device_id, double resolution, double wheel_circumference_mm)
+namespace {
+
+constexpr double kSensorResolution = 4096.0;
+constexpr double kWheelCircumferenceMm = 60.0;
+constexpr uint32_t kDefaultMinCount = 20480;
+
+}  // namespace
+
+BRTSensor::BRTSensor(uint8_t device_id)
     : device_id_(device_id),
-      resolution_(resolution),
-      wheel_circumference_mm_(wheel_circumference_mm),
       raw_count_(0),
-      zero_count_(0),
       length_mm_(0.0),
-      has_valid_data_(false),
-      zero_initialized_(false) {}
+      has_valid_data_(false) {}
 
 // Send the fixed BRT position query command for this sensor.
 bool BRTSensor::requestPosition(CANInterface& can) {
@@ -38,15 +42,10 @@ bool BRTSensor::parseResponse(uint32_t can_id, const std::vector<uint8_t>& data)
                  (static_cast<uint32_t>(data[5]) << 16U) |
                  (static_cast<uint32_t>(data[6]) << 24U);
 
-    // Preserve the current behavior where the first valid sample becomes zero.
-    if (!zero_initialized_) {
-        setSoftwareZero();
-    }
-
-    // Convert counts relative to zero into rounded millimeters.
+    // Convert counts relative to the fixed minimum reference into rounded millimeters.
     const double delta_count =
-        static_cast<double>(static_cast<int64_t>(raw_count_) - static_cast<int64_t>(zero_count_));
-    const double length = delta_count * wheel_circumference_mm_ / resolution_;
+        static_cast<double>(static_cast<int64_t>(raw_count_) - static_cast<int64_t>(kDefaultMinCount));
+    const double length = delta_count * kWheelCircumferenceMm / kSensorResolution;
 
     length_mm_ = std::round(length * 10.0) / 10.0;
     // remove error length data
@@ -54,13 +53,6 @@ bool BRTSensor::parseResponse(uint32_t can_id, const std::vector<uint8_t>& data)
     
     has_valid_data_ = true;
     return true;
-}
-
-// Store the current reading as the reference point for future displacement.
-void BRTSensor::setSoftwareZero() {
-    zero_count_ = raw_count_;
-    zero_initialized_ = true;
-    length_mm_ = 0.0;
 }
 
 // Return the latest computed displacement value.

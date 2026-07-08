@@ -8,15 +8,13 @@ class CANInterface;
 
 class BRTSensor {
 public:
-    // Store the fixed protocol and geometry parameters for one sensor.
-    BRTSensor(uint8_t device_id, double resolution, double wheel_circumference_mm);
+    // Construct one sensor using built-in protocol and geometry constants.
+    explicit BRTSensor(uint8_t device_id);
 
     // Send the BRT position read command for this device ID.
     bool requestPosition(CANInterface& can);
     // Validate a reply frame and update the cached measurement.
     bool parseResponse(uint32_t can_id, const std::vector<uint8_t>& data);
-    // Set the current raw count as the software zero reference.
-    void setSoftwareZero();
     // Return the latest displacement in millimeters.
     double getLengthMm() const;
     // Return the latest raw encoder count.
@@ -27,15 +25,11 @@ public:
     bool hasValidData() const;
 
 private:
-    // Keep the sensor identity, scaling, and most recent measurement state.
+    // Keep the sensor identity and most recent measurement state.
     uint8_t device_id_;
-    double resolution_;
-    double wheel_circumference_mm_;
     uint32_t raw_count_;
-    uint32_t zero_count_;
     double length_mm_;
     bool has_valid_data_;
-    bool zero_initialized_;
 };
 
 #endif

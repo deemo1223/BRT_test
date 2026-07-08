@@ -5,6 +5,8 @@
 #include <exception>
 #include <iomanip>
 #include <iostream>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -17,6 +19,12 @@ namespace {
 // Keep the test loop running until Ctrl+C requests shutdown.
 std::atomic<bool> g_running{true};
 
+struct CommandLineOptions {
+    std::string interface_name = "can0";
+    int bitrate = 500000;
+    uint8_t device_id = 0x01;
+};
+
 // Flip the loop flag when SIGINT is received.
 void handleSignal(int signal_number) {
     if (signal_number == SIGINT) {
@@ -24,21 +32,87 @@ void handleSignal(int signal_number) {
     }
 }
 
+[[noreturn]] void printUsageAndExit(const char* program_name, int exit_code) {
+    std::ostream& stream = (exit_code == 0) ? std::cout : std::cerr;
+    stream << "Usage: " << program_name
+           << " [--can <interface> | --can0 | --can1 ...]"
+           << " [--bitrate <bps>]"
+           << " [--sensor-id <id> | --sensorID<id>]"
+           << " [--help]"
+           << std::endl;
+    std::exit(exit_code);
+}
+
+uint8_t parseDeviceId(const std::string& value) {
+    const unsigned long parsed = std::stoul(value, nullptr, 0);
+    if (parsed > std::numeric_limits<uint8_t>::max()) {
+        throw std::out_of_range("sensor ID must fit in one byte");
+    }
+    return static_cast<uint8_t>(parsed);
+}
+
+CommandLineOptions parseArguments(int argc, char* argv[]) {
+    CommandLineOptions options;
+
+    for (int index = 1; index < argc; ++index) {
+        const std::string argument = argv[index];
+
+        if (argument == "--help" || argument == "-h") {
+            printUsageAndExit(argv[0], 0);
+        }
+
+        if (argument == "--can") {
+            if (index + 1 >= argc) {
+                throw std::invalid_argument("--can requires an interface name");
+            }
+            options.interface_name = argv[++index];
+            continue;
+        }
+
+        if (argument.rfind("--can", 0) == 0 && argument.size() > 5) {
+            options.interface_name = argument.substr(2);
+            continue;
+        }
+
+        if (argument == "--bitrate") {
+            if (index + 1 >= argc) {
+                throw std::invalid_argument("--bitrate requires a numeric value");
+            }
+            options.bitrate = std::stoi(argv[++index], nullptr, 0);
+            continue;
+        }
+
+        if (argument == "--sensor-id" || argument == "--sensorID") {
+            if (index + 1 >= argc) {
+                throw std::invalid_argument(argument + " requires a sensor ID value");
+            }
+            options.device_id = parseDeviceId(argv[++index]);
+            continue;
+        }
+
+        if (argument.rfind("--sensorID", 0) == 0 && argument.size() > 10) {
+            options.device_id = parseDeviceId(argument.substr(10));
+            continue;
+        }
+
+        throw std::invalid_argument("Unknown argument: " + argument);
+    }
+
+    return options;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
-    // Allow the interface, bitrate, and sensor ID to be set from the CLI.
-    const std::string interface_name = (argc > 1) ? argv[1] : "can0";
-    const int bitrate = (argc > 2) ? std::atoi(argv[2]) : 500000;
-    const uint8_t device_id = (argc > 3) ? static_cast<uint8_t>(std::strtoul(argv[3], nullptr, 0)) : 0x01;
-
-    // Register Ctrl+C handling before starting the polling loop.
-    std::signal(SIGINT, handleSignal);
-
     try {
+        const CommandLineOptions options = parseArguments(argc, argv);
+
+        // Register Ctrl+C handling before starting the polling loop.
+        std::signal(SIGINT, handleSignal);
+
         // Create the CAN interface and one sensor instance for direct testing.
-        CANInterface can(interface_name, bitrate);
-        BRTSensor sensor(device_id, 4096.0, 60.0);
+        CANInterface can(options.interface_name, options.bitrate);
+        BRTSensor sensor(options.device_id);
 
         // Use short retries to wait for the matching sensor response.
         constexpr int read_timeout_ms = 50;

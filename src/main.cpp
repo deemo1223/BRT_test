@@ -70,10 +70,10 @@ int main(int argc, char* argv[]) {
 
         // Create the four sensors in their intended CAN ID order.
         std::vector<BRTSensor> sensors;
-        sensors.emplace_back(0x01, 4096.0, 60.0);
-        sensors.emplace_back(0x02, 4096.0, 60.0);
-        sensors.emplace_back(0x03, 4096.0, 60.0);
-        sensors.emplace_back(0x04, 4096.0, 60.0);
+        sensors.emplace_back(0x01);
+        sensors.emplace_back(0x02);
+        sensors.emplace_back(0x03);
+        sensors.emplace_back(0x04);
 
         // Assemble the polling and estimation objects used by the loop.
         SensorArray sensor_array(std::move(sensors));
