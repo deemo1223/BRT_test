@@ -65,6 +65,10 @@ uint32_t BRTSensor::getRawCount() const {
     return raw_count_;
 }
 
+uint32_t BRTSensor::getDeltaCount() const {
+    return delta_count;
+}
+
 // Return the configured CAN device ID for this sensor.
 uint8_t BRTSensor::getId() const {
     return device_id_;

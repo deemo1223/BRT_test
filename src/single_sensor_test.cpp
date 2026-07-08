@@ -19,6 +19,7 @@ namespace {
 // Keep the test loop running until Ctrl+C requests shutdown.
 std::atomic<bool> g_running{true};
 
+// defalut options
 struct CommandLineOptions {
     std::string interface_name = "can0";
     int bitrate = 500000;
@@ -150,6 +151,7 @@ int main(int argc, char* argv[]) {
                 std::cout << std::fixed << std::setprecision(1)
                           << "sensor=0x" << std::hex << static_cast<int>(sensor.getId()) << std::dec
                           << " raw_count=" << sensor.getRawCount()
+                          << " delta_count=" << sensor.getDeltaCount()
                           << " length_mm=" << sensor.getLengthMm()
                           << std::endl;
             } else {
