@@ -16,6 +16,7 @@ constexpr uint32_t kDefaultMinCount = 20480;
 BRTSensor::BRTSensor(uint8_t device_id)
     : device_id_(device_id),
       raw_count_(0),
+      delta_count_(0),
       length_mm_(0.0),
       has_valid_data_(false) {}
 
@@ -43,9 +44,9 @@ bool BRTSensor::parseResponse(uint32_t can_id, const std::vector<uint8_t>& data)
                  (static_cast<uint32_t>(data[6]) << 24U);
 
     // Convert counts relative to the fixed minimum reference into rounded millimeters.
-    const double delta_count =
-        static_cast<double>(static_cast<int64_t>(raw_count_) - static_cast<int64_t>(kDefaultMinCount));
-    const double length = delta_count * kWheelCircumferenceMm / kSensorResolution;
+    delta_count_ = static_cast<int64_t>(raw_count_) - static_cast<int64_t>(kDefaultMinCount);
+    const double length =
+        static_cast<double>(delta_count_) * kWheelCircumferenceMm / kSensorResolution;
 
     length_mm_ = std::round(length * 10.0) / 10.0;
     // remove error length data
@@ -65,8 +66,8 @@ uint32_t BRTSensor::getRawCount() const {
     return raw_count_;
 }
 
-uint32_t BRTSensor::getDeltaCount() const {
-    return delta_count;
+int64_t BRTSensor::getDeltaCount() const {
+    return delta_count_;
 }
 
 // Return the configured CAN device ID for this sensor.

@@ -19,7 +19,8 @@ public:
     double getLengthMm() const;
     // Return the latest raw encoder count.
     uint32_t getRawCount() const;
-    uint32_t getDeltaCount() const;
+    // Return the latest count difference from the fixed reference count.
+    int64_t getDeltaCount() const;
     // Return the configured CAN device ID.
     uint8_t getId() const;
     // Report whether at least one valid reply has been parsed.
@@ -29,7 +30,7 @@ private:
     // Keep the sensor identity and most recent measurement state.
     uint8_t device_id_;
     uint32_t raw_count_;
-    uint32_t delta_count;
+    int64_t delta_count_;
     double length_mm_;
     bool has_valid_data_;
 };
