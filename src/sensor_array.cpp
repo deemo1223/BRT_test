@@ -33,7 +33,7 @@ bool SensorArray::update(CANInterface& can) {
         for (int attempt = 0; attempt < 5; ++attempt) {
             uint32_t can_id = 0;
             std::vector<uint8_t> data;
-            if (!can.readFrame(can_id, data, 20)) {
+            if (!can.readFrame(can_id, data, 20)) {  //readFrame overwrites can_id
                 continue;
             }
 
@@ -56,8 +56,8 @@ bool SensorArray::update(CANInterface& can) {
 }
 
 // Collect the latest four displacement values into a fixed-size array.
-std::array<double, 4> SensorArray::getLengthsMm() const {
-    std::array<double, 4> lengths = {0.0, 0.0, 0.0, 0.0};
+LengthArray SensorArray::getLengthsMm() const {
+    LengthArray lengths = {0.0, 0.0, 0.0, 0.0};
     for (std::size_t index = 0; index < sensors_.size(); ++index) {
         lengths[index] = sensors_[index].getLengthMm();
     }
@@ -65,10 +65,19 @@ std::array<double, 4> SensorArray::getLengthsMm() const {
 }
 
 // Collect the latest four raw counts into a fixed-size array.
-std::array<uint32_t, 4> SensorArray::getRawCounts() const {
-    std::array<uint32_t, 4> counts = {0U, 0U, 0U, 0U};
+RawCountArray SensorArray::getRawCounts() const {
+    RawCountArray counts = {0U, 0U, 0U, 0U};
     for (std::size_t index = 0; index < sensors_.size(); ++index) {
         counts[index] = sensors_[index].getRawCount();
     }
     return counts;
+}
+
+// Collect the latest four raw count deltas into a fixed-size array.
+DeltaCountArray SensorArray::getDeltaCounts() const {
+    DeltaCountArray deltas = {0, 0, 0, 0};
+    for (std::size_t index = 0; index < sensors_.size(); ++index) {
+        deltas[index] = sensors_[index].getDeltaCount();
+    }
+    return deltas;
 }

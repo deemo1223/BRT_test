@@ -20,3 +20,10 @@ add_executable(single_sensor_test
     src/brt_sensor.cpp
     src/single_sensor_test.cpp
 )
+
+add_executable(multi_sensor_test
+    src/can_interface.cpp
+    src/brt_sensor.cpp
+    src/sensor_array.cpp
+    src/multi_sensor_test.cpp
+)

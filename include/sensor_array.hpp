@@ -17,9 +17,11 @@ public:
     // Poll every sensor once and update cached values.
     bool update(CANInterface& can);
     // Return the latest displacement values for all sensors.
-    std::array<double, 4> getLengthsMm() const;
+    LengthArray getLengthsMm() const;
     // Return the latest raw counts for all sensors.
-    std::array<uint32_t, 4> getRawCounts() const;
+    RawCountArray getRawCounts() const;
+    // Return the latest raw count deltas for all sensors.
+    DeltaCountArray getDeltaCounts() const;
 
 private:
     // Store the managed sensors in polling order.

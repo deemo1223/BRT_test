@@ -25,5 +25,6 @@ struct SensorSample {
 // Keep array types explicit for the four-sensor layout.
 using LengthArray = std::array<double, 4>;
 using RawCountArray = std::array<uint32_t, 4>;
+using DeltaCountArray = std::array<int64_t, 4>;
 
 #endif
