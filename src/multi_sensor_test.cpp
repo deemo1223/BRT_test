@@ -77,20 +77,13 @@ CommandLineOptions parseArguments(int argc, char* argv[]) {
     return options;
 }
 
-void printStatus(const RawCountArray& counts,
-                 const DeltaCountArray& deltas,
-                 const LengthArray& lengths,
-                 bool update_ok) {
+void printStatus(const LengthArray& lengths, bool update_ok) {
     std::cout << std::fixed << std::setprecision(1);
     std::cout << (update_ok ? "[OK]  " : "[WARN] ");
 
-    for (std::size_t index = 0; index < counts.size(); ++index) {
-        std::cout << "sensor" << (index + 1)
-                  << "{id=0x" << std::hex << (index + 1) << std::dec
-                  << " raw=" << counts[index]
-                  << " delta=" << deltas[index]
-                  << " length_mm=" << lengths[index]
-                  << "} ";
+    for (std::size_t index = 0; index < lengths.size(); ++index) {
+        std::cout << "sensor_id=0x" << std::hex << (index + 1) << std::dec
+                  << " length_mm=" << lengths[index] << " ";
     }
 
     std::cout << std::endl;
@@ -118,11 +111,9 @@ int main(int argc, char* argv[]) {
 
         while (g_running) {
             const bool update_ok = sensor_array.update(can);
-            const RawCountArray counts = sensor_array.getRawCounts();
-            const DeltaCountArray deltas = sensor_array.getDeltaCounts();
             const LengthArray lengths = sensor_array.getLengthsMm();
 
-            printStatus(counts, deltas, lengths, update_ok);
+            printStatus(lengths, update_ok);
             std::this_thread::sleep_for(loop_period);
         }
     } catch (const std::exception& exception) {
