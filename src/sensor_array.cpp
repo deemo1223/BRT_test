@@ -1,5 +1,6 @@
 #include "sensor_array.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <iostream>
 #include <stdexcept>
@@ -8,50 +9,75 @@
 
 #include "can_interface.hpp"
 
+namespace {
+
+constexpr int kReadTimeoutMs = 1;
+constexpr auto kReceiveWindow = std::chrono::milliseconds(25);
+
+}  // namespace
+
 // Keep exactly four sensors in a fixed polling order.
-SensorArray::SensorArray(std::vector<BRTSensor> sensors) : sensors_(std::move(sensors)) {
+SensorArray::SensorArray(std::vector<BRTSensor> sensors)
+    : sensors_(std::move(sensors)),
+      next_sensor_index_(0) {
     if (sensors_.size() != 4) {
         throw std::runtime_error("SensorArray currently requires exactly 4 sensors.");
     }
 }
 
-// Poll each sensor sequentially and keep going even if one fails.
+// Poll one sensor per call and keep parsing any valid sensor frame that arrives.
 bool SensorArray::update(CANInterface& can) {
-    bool all_ok = true;
+    const std::size_t requested_index = next_sensor_index_;
+    BRTSensor& requested_sensor = sensors_[requested_index];
+    next_sensor_index_ = (next_sensor_index_ + 1) % sensors_.size();
 
-    for (BRTSensor& sensor : sensors_) {
-        // Skip to the next sensor if the request itself could not be sent.
-        if (!sensor.requestPosition(can)) {
-            std::cerr << "Failed to request position from sensor ID 0x"
-                      << std::hex << static_cast<int>(sensor.getId()) << std::dec << std::endl;
-            all_ok = false;
+    bool request_sent = false;
+    bool matched_requested_sensor = false;
+
+    request_sent = requested_sensor.requestPosition(can);
+    if (!request_sent) {
+        std::cerr << "Failed to request position from sensor ID 0x"
+                  << std::hex << static_cast<int>(requested_sensor.getId()) << std::dec << std::endl;
+    }
+
+    // Keep a short receive window open after each request.  This handles
+    // delayed/out-of-order replies and sensors that may already be in automatic
+    // return mode while keeping the send side to one request per update.
+    const auto receive_deadline = std::chrono::steady_clock::now() + kReceiveWindow;
+    while (std::chrono::steady_clock::now() < receive_deadline) {
+        uint32_t can_id = 0;
+        std::vector<uint8_t> data;
+        if (!can.readFrame(can_id, data, kReadTimeoutMs)) {  // readFrame overwrites can_id
             continue;
         }
 
-        // Try a few reads so unrelated or delayed frames do not fail immediately.
-        bool matched_response = false;
-        for (int attempt = 0; attempt < 5; ++attempt) {
-            uint32_t can_id = 0;
-            std::vector<uint8_t> data;
-            if (!can.readFrame(can_id, data, 20)) {  //readFrame overwrites can_id
+        for (std::size_t response_index = 0; response_index < sensors_.size(); ++response_index) {
+            if (!sensors_[response_index].parseResponse(can_id, data)) {
                 continue;
             }
 
-            // Accept only the reply that matches the current sensor.
-            if (sensor.parseResponse(can_id, data)) {
-                matched_response = true;
-                break;
+            if (response_index == requested_index) {
+                matched_requested_sensor = true;
             }
+            break;
         }
 
-        // Report missing data but continue polling the rest of the array.
-        if (!matched_response) {
-            std::cerr << "No valid response from sensor ID 0x"
-                      << std::hex << static_cast<int>(sensor.getId()) << std::dec << std::endl;
-            all_ok = false;
-        }
+        // Keep draining until the receive window expires, even after the
+        // requested response arrives.  If one sensor is sending delayed or
+        // automatic frames, stopping early lets stale frames build up in the
+        // SocketCAN receive queue and future requests can time out behind that
+        // backlog.
     }
 
+    if (request_sent && !matched_requested_sensor) {
+        std::cerr << "No valid response from sensor ID 0x"
+                  << std::hex << static_cast<int>(requested_sensor.getId()) << std::dec << std::endl;
+    }
+
+    bool all_ok = request_sent ? matched_requested_sensor : false;
+    for (const BRTSensor& sensor : sensors_) {
+        all_ok = all_ok && sensor.hasValidData();
+    }
     return all_ok;
 }
 

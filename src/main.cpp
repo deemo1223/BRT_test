@@ -79,7 +79,8 @@ int main(int argc, char* argv[]) {
         SensorArray sensor_array(std::move(sensors));
         ForceEstimator force_estimator;
 
-        // Run at a modest rate that is easy on the bus and console output.
+        // SensorArray sends only one request per update, so this is about
+        // 12.5 Hz per sensor for four sensors without a request burst.
         constexpr auto loop_period = std::chrono::milliseconds(20);
 
         while (g_running) {

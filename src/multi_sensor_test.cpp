@@ -107,6 +107,8 @@ int main(int argc, char* argv[]) {
 
         SensorArray sensor_array(std::move(sensors));
 
+        // SensorArray sends only one request per update, so this is about
+        // 12.5 Hz per sensor for four sensors without a request burst.
         constexpr auto loop_period = std::chrono::milliseconds(20);
 
         while (g_running) {

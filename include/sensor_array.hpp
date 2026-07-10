@@ -2,6 +2,7 @@
 #define SENSOR_ARRAY_HPP
 
 #include <array>
+#include <cstddef>
 #include <vector>
 
 #include "brt_sensor.hpp"
@@ -14,7 +15,7 @@ public:
     // Take ownership of the fixed four-sensor set.
     explicit SensorArray(std::vector<BRTSensor> sensors);
 
-    // Poll every sensor once and update cached values.
+    // Poll one sensor and update cached values from any received sensor frames.
     bool update(CANInterface& can);
     // Return the latest displacement values for all sensors.
     LengthArray getLengthsMm() const;
@@ -26,6 +27,8 @@ public:
 private:
     // Store the managed sensors in polling order.
     std::vector<BRTSensor> sensors_;
+    // Round-robin index so each update sends at most one request frame.
+    std::size_t next_sensor_index_;
 };
 
 #endif
