@@ -130,7 +130,10 @@ bool CANInterface::readFrame(uint32_t& can_id, std::vector<uint8_t>& data, int t
         return false;
     }
 
-    // Expose only the standard CAN ID bits to the caller.
+    // Extended and remote frames can share the low bits of a sensor ID.
+    if (frame.can_id & (CAN_EFF_FLAG | CAN_RTR_FLAG | CAN_ERR_FLAG)) {
+        return false;
+    }
     can_id = frame.can_id & CAN_SFF_MASK;
     data.assign(frame.data, frame.data + frame.can_dlc);
     return true;

@@ -22,7 +22,7 @@ add_executable(single_sensor_test
 )
 
 find_package(json-c CONFIG REQUIRED)
-foreach(app multi_sensor_test zero_sensors)
+foreach(app multi_sensor_test zero_sensors all_sensor_test)
     add_executable(${app}
         src/can_interface.cpp
         src/brt_sensor.cpp
@@ -32,3 +32,4 @@ foreach(app multi_sensor_test zero_sensors)
     )
     target_link_libraries(${app} PRIVATE json-c::json-c)
 endforeach()
+target_sources(all_sensor_test PRIVATE src/imu_angles.cpp)

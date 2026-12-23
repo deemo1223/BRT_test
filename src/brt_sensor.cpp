@@ -53,8 +53,9 @@ bool BRTSensor::parseResponse(uint32_t can_id, const std::vector<uint8_t>& data)
     const double length = unroundedLengthMm();
 
     length_mm_ = std::round(length * 10.0) / 10.0;
-    // remove error length data
-    length_mm_ = (length_mm_ >= 400.0 || length_mm_ < 0.0) ? 0.0 : length_mm_;
+    if (!inSensorRange(length)) {
+        length_mm_ = 0.0;
+    }
     
     has_valid_data_ = true;
     return true;

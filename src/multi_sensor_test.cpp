@@ -1,7 +1,6 @@
 #include <atomic>
 #include <chrono>
 #include <csignal>
-#include <cmath>
 #include <exception>
 #include <iomanip>
 #include <iostream>
@@ -34,8 +33,7 @@ void printStatus(const Measurements& lengths, const LengthArray& offsets, bool u
         std::cout << "sensor_id=" << kSensorIds[index]
                   << " length_mm=";
         if (lengths[index]) {
-            const double relative = *lengths[index] - offsets[index];
-            std::cout << (std::abs(relative) < 0.05 ? 0.0 : relative);
+            std::cout << relativeLengthMm(*lengths[index], offsets[index]);
         } else {
             std::cout << "N/A";
         }
@@ -50,7 +48,7 @@ void printStatus(const Measurements& lengths, const LengthArray& offsets, bool u
 int main(int argc, char* argv[]) {
     try {
         const auto options = parseArrayOptions(argc, argv, false);
-        const auto offsets = loadOffsets(options.offsets_file);
+        auto offsets = options.zero ? LengthArray{} : loadOffsets(options.offsets_file);
 
         std::signal(SIGINT, handleSignal);
 
@@ -62,6 +60,9 @@ int main(int argc, char* argv[]) {
         }
 
         SensorArray sensor_array(std::move(sensors));
+        if (options.zero) {
+            offsets = zeroSensors(options, sensor_array, can, [] { return !g_running; });
+        }
 
         constexpr auto loop_period = std::chrono::milliseconds(20);
 

@@ -10,6 +10,11 @@ class CANInterface;
 // Each BRT node uses the same ID for CAN arbitration and the payload address.
 inline constexpr std::array<uint32_t, 4> kSensorIds{129, 130, 131, 132};
 
+// The nominal count reference is not a hard mechanical stop.
+inline bool inSensorRange(double mm) {
+    return mm > -400.0 && mm < 400.0;
+}
+
 class BRTSensor {
 public:
     // Construct one sensor using built-in protocol and geometry constants.

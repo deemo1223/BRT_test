@@ -1,7 +1,9 @@
 #include "calibration.hpp"
 #include "brt_sensor.hpp"
 
-#include <cmath>
+#include "sensor_array.hpp"
+#include <chrono>
+#include <iomanip>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -16,7 +18,8 @@
            << " [--can <interface> | --can0 | --can1 ...]"
            << " [--bitrate <bps>]"
            << " [--offsets <file.json>]"
-           << (zeroing ? " [--seconds <duration, default 5>]" : "")
+           << (zeroing ? "" : " [--zero]")
+           << " [--seconds <duration, default 5>]"
            << " [--help]"
            << std::endl;
     std::exit(0);
@@ -24,6 +27,8 @@
 
 ArrayOptions parseArrayOptions(int argc, char* argv[], bool zeroing) {
     ArrayOptions options;
+    options.zero = zeroing;
+    bool has_seconds = false;
     options.offsets_file = std::filesystem::read_symlink("/proc/self/exe").parent_path()
                          / "sensor_offsets.json";
 
@@ -59,7 +64,12 @@ ArrayOptions parseArrayOptions(int argc, char* argv[], bool zeroing) {
             options.offsets_file = argv[++index];
             continue;
         }
-        if (zeroing && argument == "--seconds" && index + 1 < argc) {
+        if (argument == "--zero") {
+            options.zero = true;
+            continue;
+        }
+        if (argument == "--seconds" && index + 1 < argc) {
+            has_seconds = true;
             std::size_t end = 0;
             const std::string value = argv[++index];
             options.seconds = std::stoi(value, &end);
@@ -72,6 +82,9 @@ ArrayOptions parseArrayOptions(int argc, char* argv[], bool zeroing) {
         throw std::invalid_argument("Unknown or incomplete argument: " + argument);
     }
 
+    if (has_seconds && !options.zero) {
+        throw std::invalid_argument("--seconds requires --zero");
+    }
     return options;
 }
 
@@ -103,13 +116,16 @@ LengthArray loadOffsets(const std::filesystem::path& path) {
         auto* number = json_object_object_get(values, id.c_str());
         if ((!json_object_is_type(number, json_type_double) &&
              !json_object_is_type(number, json_type_int)) ||
-            !std::isfinite(json_object_get_double(number)) ||
-            json_object_get_double(number) < 0 || json_object_get_double(number) >= 400) {
+            !inSensorRange(json_object_get_double(number))) {
             throw std::runtime_error("Invalid or missing offset for sensor " + id);
         }
         offsets[i] = json_object_get_double(number);
     }
-    std::cout << "Loaded offsets from " << path << std::endl;
+    std::cout << "Loaded offsets from " << path << " (mm)";
+    for (std::size_t i = 0; i < offsets.size(); ++i) {
+        std::cout << " " << kSensorIds[i] << "=" << offsets[i];
+    }
+    std::cout << std::endl;
     return offsets;
 }
 
@@ -134,4 +150,46 @@ void saveOffsets(const std::filesystem::path& path, const LengthArray& offsets) 
         unlink(temp.c_str());
         throw std::runtime_error("Could not save " + path.string());
     }
+}
+
+double relativeLengthMm(double measurement, double offset) {
+    const double relative = measurement - offset;
+    return std::abs(relative) < 0.05 ? 0.0 : relative;
+}
+
+LengthArray zeroSensors(const ArrayOptions& options, SensorArray& array, CANInterface& can,
+                        const std::function<bool()>& cancelled) {
+    LengthArray sums{};
+    std::array<std::size_t, kSensorIds.size()> counts{};
+    std::cout << "Hold all four sensors still for " << options.seconds << " seconds."
+              << std::endl;
+    using Clock = std::chrono::steady_clock;
+    const auto end = Clock::now() + std::chrono::seconds(options.seconds);
+    while (!cancelled() && Clock::now() < end) {
+        array.update(can);
+        const auto samples = array.measurements(true);
+        for (std::size_t i = 0; i < samples.size(); ++i) {
+            if (samples[i]) {
+                sums[i] += *samples[i];
+                ++counts[i];
+            }
+        }
+    }
+    if (cancelled()) {
+        throw std::runtime_error("Zeroing cancelled. Offsets unchanged.");
+    }
+
+    LengthArray offsets{};
+    for (std::size_t i = 0; i < offsets.size(); ++i) {
+        if (counts[i] < 2) {
+            throw std::runtime_error("Too few valid readings for sensor " +
+                                     std::to_string(kSensorIds[i]) + ". Offsets unchanged.");
+        }
+        offsets[i] = sums[i] / counts[i];
+        std::cout << "sensor_id=" << kSensorIds[i] << " samples=" << counts[i]
+                  << " offset_mm=" << std::fixed << std::setprecision(3) << offsets[i] << '\n';
+    }
+    saveOffsets(options.offsets_file, offsets);
+    std::cout << "Saved offsets to " << options.offsets_file << std::endl;
+    return offsets;
 }

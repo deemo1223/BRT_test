@@ -26,7 +26,7 @@ SensorArray::SensorArray(std::vector<BRTSensor> sensors)
 }
 
 // Poll one sensor per call and keep parsing any valid sensor frame that arrives.
-bool SensorArray::update(CANInterface& can) {
+bool SensorArray::update(CANInterface& can, const FrameHandler& on_frame) {
     fresh_.fill(false);
     const std::size_t requested_index = next_sensor_index_;
     BRTSensor& requested_sensor = sensors_[requested_index];
@@ -52,6 +52,9 @@ bool SensorArray::update(CANInterface& can) {
             continue;
         }
 
+        if (on_frame) {
+            on_frame(can_id, data);
+        }
         for (std::size_t response_index = 0; response_index < sensors_.size(); ++response_index) {
             if (!sensors_[response_index].parseResponse(can_id, data)) {
                 continue;
@@ -118,8 +121,14 @@ Measurements SensorArray::measurements(bool fresh_only) const {
         }
         const auto& sensor = sensors_[i];
         const double mm = sensor.unroundedLengthMm();
-        if (sensor.hasValidData() && mm >= 0.0 && mm < 400.0) {
+        if (!sensor.hasValidData()) {
+            continue;
+        }
+        if (inSensorRange(mm)) {
             result[i] = mm;
+        } else if (fresh_[i]) {
+            std::cerr << "Sensor " << sensor.getId() << " out of range: raw_count="
+                      << sensor.getRawCount() << " length_mm=" << mm << std::endl;
         }
     }
     return result;

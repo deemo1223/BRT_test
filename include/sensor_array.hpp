@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <vector>
 #include <optional>
+#include <functional>
 
 #include "brt_sensor.hpp"
 #include "data_types.hpp"
@@ -19,7 +20,8 @@ public:
     explicit SensorArray(std::vector<BRTSensor> sensors);
 
     // Poll one sensor and update cached values from any received sensor frames.
-    bool update(CANInterface& can);
+    using FrameHandler = std::function<void(uint32_t, const std::vector<uint8_t>&)>;
+    bool update(CANInterface& can, const FrameHandler& on_frame = {});
     // Unrounded millimeters, optionally limited to the last receive window.
     Measurements measurements(bool fresh_only = false) const;
     // Return the latest displacement values for all sensors.
