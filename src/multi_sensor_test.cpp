@@ -21,7 +21,7 @@ std::atomic<bool> g_running{true};
 
 struct CommandLineOptions {
     std::string interface_name = "can0";
-    int bitrate = 500000;
+    int bitrate = 1000000;
 };
 
 void handleSignal(int signal_number) {
@@ -100,10 +100,10 @@ int main(int argc, char* argv[]) {
         CANInterface can(options.interface_name, options.bitrate);
 
         std::vector<BRTSensor> sensors;
-        sensors.emplace_back(0x01);
-        sensors.emplace_back(0x02);
-        sensors.emplace_back(0x03);
-        sensors.emplace_back(0x04);
+        sensors.emplace_back(0x129);
+        sensors.emplace_back(0x130);
+        sensors.emplace_back(0x131);
+        sensors.emplace_back(0x132);
 
         SensorArray sensor_array(std::move(sensors));
 

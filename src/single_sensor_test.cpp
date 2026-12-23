@@ -22,8 +22,8 @@ std::atomic<bool> g_running{true};
 // defalut options
 struct CommandLineOptions {
     std::string interface_name = "can0";
-    int bitrate = 500000;
-    uint8_t device_id = 0x01;
+    int bitrate = 1000000;
+    int device_id = 0x129;
 };
 
 // Flip the loop flag when SIGINT is received.
