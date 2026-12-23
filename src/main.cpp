@@ -59,7 +59,7 @@ void printStatus(const RawCountArray& counts,
 int main(int argc, char* argv[]) {
     // Allow the interface name and bitrate to be overridden from the CLI.
     const std::string interface_name = (argc > 1) ? argv[1] : "can0";
-    const int bitrate = (argc > 2) ? std::atoi(argv[2]) : 500000;
+    const int bitrate = (argc > 2) ? std::atoi(argv[2]) : 1000000;
 
     // Register Ctrl+C handling before starting the polling loop.
     std::signal(SIGINT, handleSignal);
@@ -70,10 +70,9 @@ int main(int argc, char* argv[]) {
 
         // Create the four sensors in their intended CAN ID order.
         std::vector<BRTSensor> sensors;
-        sensors.emplace_back(0x01);
-        sensors.emplace_back(0x02);
-        sensors.emplace_back(0x03);
-        sensors.emplace_back(0x04);
+        for (const auto id : kSensorIds) {
+            sensors.emplace_back(id);
+        }
 
         // Assemble the polling and estimation objects used by the loop.
         SensorArray sensor_array(std::move(sensors));

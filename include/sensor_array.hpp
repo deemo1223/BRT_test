@@ -4,11 +4,14 @@
 #include <array>
 #include <cstddef>
 #include <vector>
+#include <optional>
 
 #include "brt_sensor.hpp"
 #include "data_types.hpp"
 
 class CANInterface;
+
+using Measurements = std::array<std::optional<double>, kSensorIds.size()>;
 
 class SensorArray {
 public:
@@ -17,6 +20,8 @@ public:
 
     // Poll one sensor and update cached values from any received sensor frames.
     bool update(CANInterface& can);
+    // Unrounded millimeters, optionally limited to the last receive window.
+    Measurements measurements(bool fresh_only = false) const;
     // Return the latest displacement values for all sensors.
     LengthArray getLengthsMm() const;
     // Return the latest raw counts for all sensors.
@@ -29,6 +34,7 @@ private:
     std::vector<BRTSensor> sensors_;
     // Round-robin index so each update sends at most one request frame.
     std::size_t next_sensor_index_;
+    std::array<bool, kSensorIds.size()> fresh_{};
 };
 
 #endif

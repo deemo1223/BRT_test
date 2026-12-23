@@ -21,9 +21,14 @@ add_executable(single_sensor_test
     src/single_sensor_test.cpp
 )
 
-add_executable(multi_sensor_test
-    src/can_interface.cpp
-    src/brt_sensor.cpp
-    src/sensor_array.cpp
-    src/multi_sensor_test.cpp
-)
+find_package(json-c CONFIG REQUIRED)
+foreach(app multi_sensor_test zero_sensors)
+    add_executable(${app}
+        src/can_interface.cpp
+        src/brt_sensor.cpp
+        src/sensor_array.cpp
+        src/calibration.cpp
+        src/${app}.cpp
+    )
+    target_link_libraries(${app} PRIVATE json-c::json-c)
+endforeach()

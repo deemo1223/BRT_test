@@ -27,6 +27,7 @@ SensorArray::SensorArray(std::vector<BRTSensor> sensors)
 
 // Poll one sensor per call and keep parsing any valid sensor frame that arrives.
 bool SensorArray::update(CANInterface& can) {
+    fresh_.fill(false);
     const std::size_t requested_index = next_sensor_index_;
     BRTSensor& requested_sensor = sensors_[requested_index];
     next_sensor_index_ = (next_sensor_index_ + 1) % sensors_.size();
@@ -36,8 +37,8 @@ bool SensorArray::update(CANInterface& can) {
 
     request_sent = requested_sensor.requestPosition(can);
     if (!request_sent) {
-        std::cerr << "Failed to request position from sensor ID 0x"
-                  << std::hex << static_cast<int>(requested_sensor.getId()) << std::dec << std::endl;
+        std::cerr << "Failed to request position from sensor ID "
+                  << requested_sensor.getId() << std::endl;
     }
 
     // Keep a short receive window open after each request.  This handles
@@ -56,6 +57,7 @@ bool SensorArray::update(CANInterface& can) {
                 continue;
             }
 
+            fresh_[response_index] = true;
             if (response_index == requested_index) {
                 matched_requested_sensor = true;
             }
@@ -70,8 +72,8 @@ bool SensorArray::update(CANInterface& can) {
     }
 
     if (request_sent && !matched_requested_sensor) {
-        std::cerr << "No valid response from sensor ID 0x"
-                  << std::hex << static_cast<int>(requested_sensor.getId()) << std::dec << std::endl;
+        std::cerr << "No valid response from sensor ID "
+                  << requested_sensor.getId() << std::endl;
     }
 
     bool all_ok = request_sent ? matched_requested_sensor : false;
@@ -106,4 +108,19 @@ DeltaCountArray SensorArray::getDeltaCounts() const {
         deltas[index] = sensors_[index].getDeltaCount();
     }
     return deltas;
+}
+
+Measurements SensorArray::measurements(bool fresh_only) const {
+    Measurements result{};
+    for (std::size_t i = 0; i < sensors_.size(); ++i) {
+        if (fresh_only && !fresh_[i]) {
+            continue;
+        }
+        const auto& sensor = sensors_[i];
+        const double mm = sensor.unroundedLengthMm();
+        if (sensor.hasValidData() && mm >= 0.0 && mm < 400.0) {
+            result[i] = mm;
+        }
+    }
+    return result;
 }

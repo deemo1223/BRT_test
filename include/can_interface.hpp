@@ -2,13 +2,15 @@
 #define CAN_INTERFACE_HPP
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 class CANInterface {
 public:
     // Construct the interface manager and initialize the CAN device.
-    CANInterface(const std::string& interface_name, int bitrate);
+    CANInterface(const std::string& interface_name, int bitrate,
+                 std::optional<uint32_t> receive_id = std::nullopt);
     // Release the socket and shut the interface down on exit.
     ~CANInterface();
 
@@ -26,7 +28,7 @@ private:
     // Bring the Linux CAN network interface down.
     bool bringInterfaceDown() const;
     // Create and bind the raw SocketCAN socket.
-    bool openSocket();
+    bool openSocket(std::optional<uint32_t> receive_id);
     // Apply a receive timeout so reads do not block forever.
     bool setReadTimeout(int timeout_ms);
 

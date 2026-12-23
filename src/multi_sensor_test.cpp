@@ -1,7 +1,7 @@
 #include <atomic>
 #include <chrono>
 #include <csignal>
-#include <cstdlib>
+#include <cmath>
 #include <exception>
 #include <iomanip>
 #include <iostream>
@@ -13,16 +13,12 @@
 
 #include "brt_sensor.hpp"
 #include "can_interface.hpp"
+#include "calibration.hpp"
 #include "sensor_array.hpp"
 
 namespace {
 
 std::atomic<bool> g_running{true};
-
-struct CommandLineOptions {
-    std::string interface_name = "can0";
-    int bitrate = 1000000;
-};
 
 void handleSignal(int signal_number) {
     if (signal_number == SIGINT) {
@@ -30,60 +26,20 @@ void handleSignal(int signal_number) {
     }
 }
 
-[[noreturn]] void printUsageAndExit(const char* program_name, int exit_code) {
-    std::ostream& stream = (exit_code == 0) ? std::cout : std::cerr;
-    stream << "Usage: " << program_name
-           << " [--can <interface> | --can0 | --can1 ...]"
-           << " [--bitrate <bps>]"
-           << " [--help]"
-           << std::endl;
-    std::exit(exit_code);
-}
-
-CommandLineOptions parseArguments(int argc, char* argv[]) {
-    CommandLineOptions options;
-
-    for (int index = 1; index < argc; ++index) {
-        const std::string argument = argv[index];
-
-        if (argument == "--help" || argument == "-h") {
-            printUsageAndExit(argv[0], 0);
-        }
-
-        if (argument == "--can") {
-            if (index + 1 >= argc) {
-                throw std::invalid_argument("--can requires an interface name");
-            }
-            options.interface_name = argv[++index];
-            continue;
-        }
-
-        if (argument.rfind("--can", 0) == 0 && argument.size() > 5) {
-            options.interface_name = argument.substr(2);
-            continue;
-        }
-
-        if (argument == "--bitrate") {
-            if (index + 1 >= argc) {
-                throw std::invalid_argument("--bitrate requires a numeric value");
-            }
-            options.bitrate = std::stoi(argv[++index], nullptr, 0);
-            continue;
-        }
-
-        throw std::invalid_argument("Unknown argument: " + argument);
-    }
-
-    return options;
-}
-
-void printStatus(const LengthArray& lengths, bool update_ok) {
+void printStatus(const Measurements& lengths, const LengthArray& offsets, bool update_ok) {
     std::cout << std::fixed << std::setprecision(1);
     std::cout << (update_ok ? "[OK]  " : "[WARN] ");
 
     for (std::size_t index = 0; index < lengths.size(); ++index) {
-        std::cout << "sensor_id=0x" << std::hex << (index + 1) << std::dec
-                  << " length_mm=" << lengths[index] << " ";
+        std::cout << "sensor_id=" << kSensorIds[index]
+                  << " length_mm=";
+        if (lengths[index]) {
+            const double relative = *lengths[index] - offsets[index];
+            std::cout << (std::abs(relative) < 0.05 ? 0.0 : relative);
+        } else {
+            std::cout << "N/A";
+        }
+        std::cout << " ";
     }
 
     std::cout << std::endl;
@@ -93,29 +49,25 @@ void printStatus(const LengthArray& lengths, bool update_ok) {
 
 int main(int argc, char* argv[]) {
     try {
-        const CommandLineOptions options = parseArguments(argc, argv);
+        const auto options = parseArrayOptions(argc, argv, false);
+        const auto offsets = loadOffsets(options.offsets_file);
 
         std::signal(SIGINT, handleSignal);
 
         CANInterface can(options.interface_name, options.bitrate);
 
         std::vector<BRTSensor> sensors;
-        sensors.emplace_back(0x129);
-        sensors.emplace_back(0x130);
-        sensors.emplace_back(0x131);
-        sensors.emplace_back(0x132);
+        for (const auto id : kSensorIds) {
+            sensors.emplace_back(id);
+        }
 
         SensorArray sensor_array(std::move(sensors));
 
-        // SensorArray sends only one request per update, so this is about
-        // 12.5 Hz per sensor for four sensors without a request burst.
         constexpr auto loop_period = std::chrono::milliseconds(20);
 
         while (g_running) {
             const bool update_ok = sensor_array.update(can);
-            const LengthArray lengths = sensor_array.getLengthsMm();
-
-            printStatus(lengths, update_ok);
+            printStatus(sensor_array.measurements(), offsets, update_ok);
             std::this_thread::sleep_for(loop_period);
         }
     } catch (const std::exception& exception) {

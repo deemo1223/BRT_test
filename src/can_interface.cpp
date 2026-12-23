@@ -29,11 +29,16 @@ bool runCommand(const std::string& command) {
 
 }  // namespace
 
-CANInterface::CANInterface(const std::string& interface_name, int bitrate)
+CANInterface::CANInterface(const std::string& interface_name, int bitrate,
+                           std::optional<uint32_t> receive_id)
     : interface_name_(interface_name), bitrate_(bitrate), socket_fd_(-1) {
     // Reject invalid bitrate values before touching the interface.
     if (bitrate_ <= 0) {
         throw std::runtime_error("Invalid CAN bitrate: " + std::to_string(bitrate_));
+    }
+
+    if (receive_id && *receive_id > CAN_SFF_MASK) {
+        throw std::invalid_argument("Invalid standard CAN receive ID");
     }
 
     // Reconfigure the Linux CAN netdev to the requested bitrate.
@@ -42,7 +47,10 @@ CANInterface::CANInterface(const std::string& interface_name, int bitrate)
     }
 
     // Open the raw SocketCAN endpoint after the interface is up.
-    if (!openSocket()) {
+    if (!openSocket(receive_id)) {
+        if (socket_fd_ >= 0) {
+            close(socket_fd_);
+        }
         bringInterfaceDown();
         throw std::runtime_error("Failed to open SocketCAN interface " + interface_name_);
     }
@@ -128,24 +136,26 @@ bool CANInterface::readFrame(uint32_t& can_id, std::vector<uint8_t>& data, int t
     return true;
 }
 
-// Recreate the interface state with the requested bitrate and restart policy.
 bool CANInterface::configureInterface() const {
-    std::ostringstream down_cmd;
-    down_cmd << "ip link set " << interface_name_ << " down";
-    runCommand(down_cmd.str());
-
-    std::ostringstream up_cmd;
-    up_cmd << "ip link set " << interface_name_
-           << " up type can bitrate " << bitrate_
-           << " restart-ms 100";
-
-    if (!runCommand(up_cmd.str())) {
-        std::cerr << "Unable to bring up " << interface_name_
-                  << ". Try running with sudo." << std::endl;
+    if (!bringInterfaceDown()) {
         return false;
     }
 
-    return true;
+    const std::string link = "ip link set " + interface_name_;
+    const std::string can = link + " type can ";
+    if (!runCommand(can + "bitrate " + std::to_string(bitrate_))) {
+        return false;
+    }
+
+    // Some drivers reject restart-ms even when normal CAN operation works.
+    // Request it separately while the interface is still down.
+    if (std::system((can + "restart-ms 100 2>/dev/null").c_str()) != 0) {
+        std::cerr << "Warning: could not enable automatic bus-off recovery on "
+                  << interface_name_ << ". Continuing with the driver's current settings."
+                  << std::endl;
+    }
+
+    return runCommand(link + " up");
 }
 
 // Shut the Linux CAN interface down when cleanup is needed.
@@ -156,11 +166,20 @@ bool CANInterface::bringInterfaceDown() const {
 }
 
 // Create the raw CAN socket and bind it to the selected interface.
-bool CANInterface::openSocket() {
+bool CANInterface::openSocket(std::optional<uint32_t> receive_id) {
     socket_fd_ = socket(PF_CAN, SOCK_RAW, CAN_RAW);
     if (socket_fd_ < 0) {
         std::cerr << "socket() failed: " << std::strerror(errno) << std::endl;
         return false;
+    }
+
+    // Filter before binding so unrelated traffic never enters the reader's queue.
+    if (receive_id) {
+        const can_filter filter{*receive_id, CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG};
+        if (setsockopt(socket_fd_, SOL_CAN_RAW, CAN_RAW_FILTER, &filter, sizeof(filter)) < 0) {
+            std::cerr << "Failed to set CAN receive filter: " << std::strerror(errno) << std::endl;
+            return false;
+        }
     }
 
     // Disable local echo so transmitted requests are not read back as replies.

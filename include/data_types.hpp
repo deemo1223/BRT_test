@@ -16,7 +16,7 @@ struct ForceResult {
 
 // Hold one sensor measurement in a compact form.
 struct SensorSample {
-    uint8_t device_id = 0;
+    uint32_t device_id = 0;
     uint32_t raw_count = 0;
     double length_mm = 0.0;
     bool valid = false;
